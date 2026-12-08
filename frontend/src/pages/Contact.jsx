@@ -9,28 +9,39 @@ export default function Contact() {
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState("");
   const [emails, setEmails] = useState([]);
+  const [propertyId, setPropertyId] = useState("");
+
 
   useEffect(() => {
     loadEmails();
   }, []);
 
-  const loadEmails = async () => {
-    try {
-      const res = await api.get("/listings");
+const loadEmails = async () => {
+  try {
+    const res = await api.get("/listings");
 
-      if (!res.data.length) return;
+    if (!Array.isArray(res.data) || !res.data.length) return;
 
-      const property = res.data[0].property;
+    const listing = res.data[0];
+    const property = listing.property;
 
-      const recipients = [property.email, property.altEmail].filter(Boolean);
+    setPropertyId(listing._id);
 
-      setEmails([...new Set(recipients)]);
+    const recipients = [
+      property?.email,
+      property?.altEmail,
+    ].filter(Boolean);
 
-    
-    } catch (err) {
-      console.log(err);
-    }
-  };
+    setEmails([...new Set(recipients)]);
+
+    console.log("Property ID:", listing._id);
+    console.log("Recipients:", recipients);
+
+  } catch (error) {
+    console.error("Failed to load data:", error);
+  }
+};
+
 
   const sendEmail = async (e) => {
     e.preventDefault();
@@ -43,42 +54,57 @@ export default function Contact() {
     setLoading(true);
     setSuccess("");
 
-    try {
-      const templateParams = {
-        name: formRef.current.name.value,
-        email: formRef.current.email.value,
-        phone: formRef.current.phone.value,
-        subject: formRef.current.subject.value,
-        message: formRef.current.message.value,
-      };
+    
+try {
+  const templateParams = {
+    name: formRef.current.name.value,
+    email: formRef.current.email.value,
+    phone: formRef.current.phone.value,
+    subject: formRef.current.subject.value,
+    message: formRef.current.message.value,
+  };
 
-      console.log("Recipients:", emails);
+  console.log("Recipients:", emails);
 
-      // Send one email to each recipient
-      for (const recipient of emails) {
-        console.log("Sending to:", recipient);
+  // 1. Save inquiry in MongoDB
+  const inquiryData = {
+  inquiryType: "contact",
+  name: templateParams.name,
+  email: templateParams.email,
+  phone: templateParams.phone,
+  subject: templateParams.subject,
+  message: templateParams.message,
+};
 
-        const response = await emailjs.send(
-          import.meta.env.VITE_EMAILJS_SERVICE_ID,
-          import.meta.env.VITE_EMAILJS_TEMPLATE_ID,
-          {
-            ...templateParams,
-            to_email: recipient,
-          },
-          import.meta.env.VITE_EMAILJS_PUBLIC_KEY,
-        );
+await api.post("/inquiries", inquiryData);
 
-        console.log("Email sent:", response);
-      }
+  console.log("Inquiry saved successfully!");
 
-      setSuccess("Message sent successfully!");
-      formRef.current.reset();
-    } catch (error) {
-      console.error(error);
-      setSuccess("Something went wrong. Please try again.");
-    } finally {
-      setLoading(false);
-    }
+  // 2. Send email to both recipients
+  for (const recipient of emails) {
+    await emailjs.send(
+      import.meta.env.VITE_EMAILJS_SERVICE_ID,
+      import.meta.env.VITE_EMAILJS_TEMPLATE_ID,
+      {
+        ...templateParams,
+        to_email: recipient,
+      },
+      import.meta.env.VITE_EMAILJS_PUBLIC_KEY
+    );
+  }
+
+  setSuccess("Message sent successfully!");
+  formRef.current.reset();
+
+} catch (error) {
+  console.error("EmailJS Status:", error.status);
+  console.error("EmailJS Error:", error.text);
+  console.error("Full Error:", error);
+
+  setSuccess("Inquiry saved, but email could not be sent.");
+} finally {
+  setLoading(false);
+}
   };
 
   return (
@@ -262,24 +288,16 @@ export default function Contact() {
                   </p>
                 )}
 
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="
-      w-full
-      bg-[#4ea5a5]
-      hover:bg-[#3f9191]
-      text-white
-      py-4
-      rounded-xl
-      font-semibold
-      tracking-wide
-      transition-all
-      duration-300
-    "
-                >
-                  {loading ? "SENDING..." : "SEND MESSAGE"}
-                </button>
+       <button
+  type="submit"
+  disabled={loading}
+  className="w-full bg-[#4ea5a5] hover:bg-[#3f9191]
+  text-white py-4 rounded-xl font-semibold
+  tracking-wide transition-all duration-300
+  disabled:opacity-60 disabled:cursor-not-allowed"
+>
+  {loading ? "SENDING..." : "SEND MESSAGE"}
+</button>
               </form>
             </div>
           </div>

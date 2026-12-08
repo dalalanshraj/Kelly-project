@@ -1,10 +1,13 @@
+
 import { useState } from "react";
 import api from "../../api/axios";
 import { useNavigate } from "react-router-dom";
+import { Eye, EyeOff } from "lucide-react";
 
 const Login = () => {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -23,10 +26,8 @@ const Login = () => {
 
       console.log("LOGIN RESPONSE:", res.data);
 
-      // Save token
       localStorage.setItem("token", res.data.token);
 
-      // Save user
       localStorage.setItem(
         "user",
         JSON.stringify({
@@ -37,7 +38,6 @@ const Login = () => {
         })
       );
 
-      // Redirect
       navigate("/admin/dashboard");
     } catch (err) {
       console.log(err);
@@ -55,18 +55,7 @@ const Login = () => {
 
       <form
         onSubmit={submit}
-        className="
-          w-full
-          max-w-md
-          bg-white/70
-          backdrop-blur-xl
-          border border-white/60
-          rounded-2xl
-          shadow-2xl
-          p-5
-          sm:p-7
-          md:p-8
-        "
+        className="w-full max-w-md bg-white/70 backdrop-blur-xl border border-white/60 rounded-2xl shadow-2xl p-5 sm:p-7 md:p-8"
       >
         {/* Header */}
         <div className="text-center mb-5 sm:mb-6">
@@ -81,23 +70,7 @@ const Login = () => {
 
         {/* Error */}
         {error && (
-          <div
-            className="
-              bg-red-100/80
-              border border-red-200
-              text-red-600
-              px-3
-              sm:px-4
-              py-2.5
-              sm:py-3
-              rounded-lg
-              mb-4
-              text-xs
-              sm:text-sm
-              leading-5
-              break-words
-            "
-          >
+          <div className="bg-red-100/80 border border-red-200 text-red-600 px-3 sm:px-4 py-2.5 sm:py-3 rounded-lg mb-4 text-xs sm:text-sm leading-5 break-words">
             {error}
           </div>
         )}
@@ -116,26 +89,7 @@ const Login = () => {
             type="email"
             placeholder="Enter your email"
             autoComplete="email"
-            className="
-              w-full
-              h-11
-              sm:h-12
-              px-3
-              sm:px-4
-              bg-white/80
-              border
-              border-gray-300
-              rounded-lg
-              text-sm
-              sm:text-base
-              text-gray-800
-              placeholder:text-gray-400
-              outline-none
-              focus:ring-2
-              focus:ring-indigo-500
-              focus:border-indigo-500
-              transition
-            "
+            className="w-full h-11 sm:h-12 px-3 sm:px-4 bg-white/80 border border-gray-300 rounded-lg text-sm sm:text-base text-gray-800 placeholder:text-gray-400 outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             required
@@ -151,60 +105,43 @@ const Login = () => {
             Password
           </label>
 
-          <input
-            id="password"
-            type="password"
-            placeholder="Enter your password"
-            autoComplete="current-password"
-            className="
-              w-full
-              h-11
-              sm:h-12
-              px-3
-              sm:px-4
-              bg-white/80
-              border
-              border-gray-300
-              rounded-lg
-              text-sm
-              sm:text-base
-              text-gray-800
-              placeholder:text-gray-400
-              outline-none
-              focus:ring-2
-              focus:ring-indigo-500
-              focus:border-indigo-500
-              transition
-            "
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            required
-          />
+          <div className="relative">
+            <input
+              id="password"
+              type={showPassword ? "text" : "password"}
+              placeholder="Enter your password"
+              autoComplete="current-password"
+              className="w-full h-11 sm:h-12 pl-3 sm:pl-4 pr-12 bg-white/80 border border-gray-300 rounded-lg text-sm sm:text-base text-gray-800 placeholder:text-gray-400 outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+            />
+
+            <button
+              type="button"
+              onClick={() => setShowPassword((prev) => !prev)}
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-indigo-600 transition"
+              aria-label={showPassword ? "Hide password" : "Show password"}
+              aria-pressed={showPassword}
+            >
+              {showPassword ? (
+                <EyeOff size={20} />
+              ) : (
+                <Eye size={20} />
+              )}
+            </button>
+          </div>
         </div>
 
         {/* Login Button */}
         <button
           type="submit"
           disabled={loading}
-          className={`
-            w-full
-            min-h-11
-            sm:min-h-12
-            px-4
-            py-2.5
-            rounded-xl
-            text-white
-            text-sm
-            sm:text-base
-            font-semibold
-            transition
-            active:scale-[0.98]
-            ${
-              loading
-                ? "bg-gray-400 cursor-not-allowed"
-                : "bg-indigo-600 hover:bg-indigo-700"
-            }
-          `}
+          className={`w-full min-h-11 sm:min-h-12 px-4 py-2.5 rounded-xl text-white text-sm sm:text-base font-semibold transition active:scale-[0.98] ${
+            loading
+              ? "bg-gray-400 cursor-not-allowed"
+              : "bg-indigo-600 hover:bg-indigo-700"
+          }`}
         >
           {loading ? "Logging in..." : "Login"}
         </button>
@@ -216,20 +153,11 @@ const Login = () => {
 
         {/* Footer */}
         <div className="mt-1 pt-4 border-t border-white/60 text-center">
-          
-
           <div className="flex justify-center">
             <img
               src="/blackLOGO.webp"
               alt="Digify America"
-              className="
-                h-8
-                sm:h-9
-                md:h-10
-                w-auto
-                max-w-[160px]
-                object-contain
-              "
+              className="h-8 sm:h-9 md:h-10 w-auto max-w-[160px] object-contain"
             />
           </div>
 

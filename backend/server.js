@@ -87,10 +87,6 @@ app.use( "/uploads", express.static("uploads") );
 // app.use("/api", icalcalendarRoutes);
 app.use("/api/profile", profileRoutes);
 
-
-
-
-
 // -------------------------------------------------------
 // CONNECT MONGO
 // -------------------------------------------------------

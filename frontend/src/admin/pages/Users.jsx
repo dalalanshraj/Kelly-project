@@ -11,6 +11,7 @@ import {
   FaLock,
 } from "react-icons/fa";
 import { IoClose } from "react-icons/io5";
+import { Eye, EyeOff } from "lucide-react";
 import { RiLockPasswordLine } from "react-icons/ri";
 
 export default function Users() {
@@ -1426,11 +1427,14 @@ export default function Users() {
 // PASSWORD INPUT
 // ============================================================
 
+
 function PasswordInput({
   label,
   value,
   onChange,
 }) {
+  const [showPassword, setShowPassword] = useState(false);
+
   return (
     <div>
       <label className="block text-sm font-semibold text-slate-700 mb-2">
@@ -1438,23 +1442,23 @@ function PasswordInput({
       </label>
 
       <div className="relative">
+        {/* Lock Icon */}
         <RiLockPasswordLine
           className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400"
           size={17}
         />
 
+        {/* Password Input */}
         <input
-          type="password"
+          type={showPassword ? "text" : "password"}
           value={value}
-          onChange={(e) =>
-            onChange(e.target.value)
-          }
+          onChange={(e) => onChange(e.target.value)}
           placeholder={`Enter ${label.toLowerCase()}`}
           className="
             w-full
             h-12
             pl-11
-            pr-4
+            pr-12
             bg-slate-50
             border
             border-slate-200
@@ -1468,6 +1472,28 @@ function PasswordInput({
             transition
           "
         />
+
+        {/* Show / Hide Password */}
+        <button
+          type="button"
+          onClick={() => setShowPassword((prev) => !prev)}
+          className="
+            absolute
+            right-4
+            top-1/2
+            -translate-y-1/2
+            text-slate-400
+            hover:text-blue-600
+            transition
+          "
+          aria-label={showPassword ? "Hide password" : "Show password"}
+        >
+          {showPassword ? (
+            <EyeOff size={19} />
+          ) : (
+            <Eye size={19} />
+          )}
+        </button>
       </div>
     </div>
   );

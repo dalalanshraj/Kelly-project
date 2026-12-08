@@ -63,61 +63,146 @@ const fetchListings = async () => {
     )}-${String(d.getDate()).padStart(2, "0")}`;
   };
 
-  const handleSearch = () => {
-    const availableListings = listings.filter((listing) => {
-      // if (listing.property?.title === "Laketown Wharf Condo 925") {
-      //   console.log(
-      //     listing.calendar.map((x) => ({
-      //       date: formatDate(x.date),
-      //       status: x.status,
-      //     }))
-      //   );
-      // }
-      // Bedrooms filter
-      if (bedrooms && Number(listing.property?.bedrooms) < Number(bedrooms)) {
+
+const handleSearch = () => {
+  const availableListings = listings.filter((listing) => {
+    const bedroomCount = Number(listing.property?.bedrooms || 0);
+    const maxSleeps = Number(listing.property?.maxSleeps || 0);
+
+    // 1. BEDROOM FILTER
+    if (bedrooms) {
+      if (bedrooms === "5+") {
+        // First check 5 or more bedrooms
+        // Fallback is handled after date/guest filtering below
+      } else if (bedroomCount !== Number(bedrooms)) {
         return false;
       }
+    }
 
-      // Guests filter
-      if (guests && Number(listing.property?.maxSleeps) < Number(guests)) {
-        return false;
-      }
+    // 2. GUEST FILTER
+    if (guests && maxSleeps < Number(guests)) {
+      return false;
+    }
 
-      // Date filter
-      if (checkIn && checkOut) {
-        let current = new Date(checkIn);
-        const end = new Date(checkOut);
+    // 3. DATE AVAILABILITY FILTER
+    if (checkIn && checkOut) {
+      const start = new Date(checkIn);
+      const end = new Date(checkOut);
 
-        while (current < end) {
-          const currentKey = formatDate(current);
+      if (start >= end) return false;
 
-          const blocked = listing.calendar?.some((item) => {
-            const calendarKey = formatDate(item.date);
+      const hasConflict = listing.calendar?.some((item) => {
+        const bookedDate = new Date(item.date);
 
-            return (
-              calendarKey === currentKey &&
-              ["R", "H", "CIN"].includes(item.status)
-            );
-          });
+        bookedDate.setHours(0, 0, 0, 0);
 
-          if (blocked) {
-            return false;
-          }
+        const startDate = new Date(start);
+        startDate.setHours(0, 0, 0, 0);
 
-          current.setDate(current.getDate() + 1);
-        }
-      }
+        const endDate = new Date(end);
+        endDate.setHours(0, 0, 0, 0);
 
-      return true;
-    });
+        return (
+          bookedDate >= startDate &&
+          bookedDate < endDate &&
+          ["R", "H", "CIN"].includes(item.status)
+        );
+      });
 
-    console.log(
-      "FILTERED =>",
-      availableListings.map((x) => x.property?.title),
+      if (hasConflict) return false;
+    }
+
+    return true;
+  });
+
+  // 4. SPECIAL 5+ BEDROOM FILTER
+  let finalListings = availableListings;
+
+  if (bedrooms === "5+") {
+    const fivePlusListings = availableListings.filter(
+      (listing) => Number(listing.property?.bedrooms || 0) >= 5
     );
 
-    setFilteredListings(availableListings);
-  };
+    if (fivePlusListings.length > 0) {
+      finalListings = fivePlusListings;
+    } else {
+      const bedroomCounts = availableListings
+        .map((listing) => Number(listing.property?.bedrooms || 0))
+        .filter((count) => count > 0);
+
+      if (bedroomCounts.length > 0) {
+        const highestBedrooms = Math.max(...bedroomCounts);
+
+        finalListings = availableListings.filter(
+          (listing) =>
+            Number(listing.property?.bedrooms || 0) === highestBedrooms
+        );
+      } else {
+        finalListings = [];
+      }
+    }
+  }
+
+  // 5. APPLY CURRENT SORTING
+  const sortedListings = [...finalListings];
+
+  switch (sortBy) {
+    case "price-low":
+      sortedListings.sort(
+        (a, b) =>
+          Number(a.property?.nightlyRate || 0) -
+          Number(b.property?.nightlyRate || 0)
+      );
+      break;
+
+    case "price-high":
+      sortedListings.sort(
+        (a, b) =>
+          Number(b.property?.nightlyRate || 0) -
+          Number(a.property?.nightlyRate || 0)
+      );
+      break;
+
+    case "bedrooms":
+      sortedListings.sort(
+        (a, b) =>
+          Number(b.property?.bedrooms || 0) -
+          Number(a.property?.bedrooms || 0)
+      );
+      break;
+
+    case "guests":
+      sortedListings.sort(
+        (a, b) =>
+          Number(b.property?.maxSleeps || 0) -
+          Number(a.property?.maxSleeps || 0)
+      );
+      break;
+
+    case "name":
+      sortedListings.sort((a, b) =>
+        (a.property?.title || "").localeCompare(
+          b.property?.title || ""
+        )
+      );
+      break;
+
+    default:
+      break;
+  }
+
+  setFilteredListings(sortedListings);
+
+  console.log(
+    "FILTERED PROPERTIES:",
+    sortedListings.map((item) => ({
+      title: item.property?.title,
+      bedrooms: item.property?.bedrooms,
+      guests: item.property?.maxSleeps,
+    }))
+  );
+};
+
 
   const communityHeroImages = {
     "Seychelles Properties": SeychellesHero,
@@ -247,49 +332,40 @@ const fetchListings = async () => {
               {/* Arrival */}
               <div className="relative">
                 <label className="block text-xs uppercase tracking-wider text-gray-500 mb-2">
-                  Arrival
+                Check in 
                 </label>
 
-                <DatePicker
-                  selected={checkIn}
-                  onChange={setCheckIn}
-                  placeholderText="Select Arrival"
-                  className="
-              w-full
-              h-[56px] md:h-[65px]
-              border
-              border-gray-300
-               rounded-xl
-              px-5
-              text-lg
-              focus:outline-none
-              focus:border-[#42B6BE]
-            "
-                />
+             <DatePicker
+  selected={checkIn}
+  onChange={(date) => {
+    setCheckIn(date);
+    setCheckOut(null);
+  }}
+  minDate={new Date()}
+  placeholderText="Select Arrival"
+  dateFormat="MMM dd, yyyy"
+  className="w-full h-[56px] md:h-[65px] border border-gray-300 rounded-xl px-5 text-lg"
+/>
               </div>
 
               {/* Departure */}
               <div className="relative">
                 <label className="block text-xs uppercase tracking-wider text-gray-500 mb-2">
-                  Departure
+                 Check out
                 </label>
 
-                <DatePicker
-                  selected={checkOut}
-                  onChange={setCheckOut}
-                  placeholderText="Select Departure"
-                  className="
-              w-full
-             h-[56px] md:h-[65px]
-              border
-              border-gray-300
-               rounded-xl
-              px-5
-              text-lg
-              focus:outline-none
-              focus:border-[#42B6BE]
-            "
-                />
+               <DatePicker
+  selected={checkOut}
+  onChange={setCheckOut}
+  minDate={
+    checkIn
+      ? new Date(checkIn.getTime() + 86400000)
+      : new Date()
+  }
+  placeholderText="Select Departure"
+  dateFormat="MMM dd, yyyy"
+  className="w-full h-[56px] md:h-[65px] border border-gray-300 rounded-xl px-5 text-lg"
+/>
               </div>
 
               {/* Bedrooms */}
@@ -298,27 +374,20 @@ const fetchListings = async () => {
                   Bedrooms
                 </label>
 
-                <select
-                  value={bedrooms}
-                  onChange={(e) => setBedrooms(e.target.value)}
-                  className="
-              w-full
-             h-[56px] md:h-[65px]
-              border
-              border-gray-300
-               rounded-xl
-              px-5
-              text-lg
-            "
-                >
-                  <option value="">Any Bedrooms</option>
+              
+<select
+  value={bedrooms}
+  onChange={(e) => setBedrooms(e.target.value)}
+  className="w-full h-[56px] md:h-[65px] border border-gray-300 rounded-xl px-5 text-lg"
+>
+  <option value="">Any Bedrooms</option>
+  <option value="1">1 Bedroom</option>
+  <option value="2">2 Bedrooms</option>
+  <option value="3">3 Bedrooms</option>
+  <option value="4">4 Bedrooms</option>
+  <option value="5+">5+ Bedrooms</option>
+</select>
 
-                  {[...Array(10)].map((_, i) => (
-                    <option key={i} value={i + 1}>
-                      {i + 1}
-                    </option>
-                  ))}
-                </select>
               </div>
 
               {/* Guests */}

@@ -1,8 +1,9 @@
+
 import React, { useEffect, useState } from "react";
 import { useLocation, Link } from "react-router-dom";
 import api from "../api/axios.js";
 import PropertyMap from "../components/PropertyMap";
-import { ArrowUpRight } from "lucide-react";
+import { ArrowUpRight, BedDouble, MapPin } from "lucide-react";
 import heroImage from "../assets/Shores-img/img4.jpeg";
 
 const ResultsPage = () => {
@@ -11,57 +12,98 @@ const ResultsPage = () => {
   const [properties, setProperties] = useState([]);
   const [selectedProperty, setSelectedProperty] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
   // ==============================
   // FETCH SEARCH RESULTS
   // ==============================
-useEffect(() => {
-  const loadResults = async () => {
-    try {
-      setLoading(true);
+  useEffect(() => {
+    const loadResults = async () => {
+      try {
+        setLoading(true);
+        setError("");
 
-      const params = new URLSearchParams(location.search);
+        const params = new URLSearchParams(location.search);
 
-      const checkIn = params.get("checkIn");
-      const checkOut = params.get("checkOut");
-      const bedrooms = params.get("bedrooms");
+        const checkIn = params.get("checkIn");
+        const checkOut = params.get("checkOut");
+        const bedrooms = params.get("bedrooms");
+        const guests = params.get("guests");
 
-      console.log("SEARCH PARAMS:", {
-        checkIn,
-        checkOut,
-        bedrooms,
-      });
-
-      const res = await api.get("/search", {
-        params: {
+        console.log("SEARCH PARAMS:", {
           checkIn,
           checkOut,
           bedrooms,
-        },
-      });
+          guests,
+        });
 
-      console.log("SEARCH RESULTS:", res.data);
+        const res = await api.get("/search", {
+          params: {
+            checkIn,
+            checkOut,
+            bedrooms,
+            guests,
+          },
+        });
 
-      setProperties(res.data?.results || []);
-    } catch (err) {
-      console.error("Search error:", err);
-      setProperties([]);
-    } finally {
-      setLoading(false);
+        console.log("SEARCH RESULTS:", res.data);
+
+        const results = res.data?.results || [];
+
+        setProperties(results);
+        setSelectedProperty(results.length > 0 ? results[0] : null);
+      } catch (err) {
+        console.error("Search error:", err);
+
+        setProperties([]);
+        setSelectedProperty(null);
+        setError(
+          err.response?.data?.message ||
+            "Unable to load properties. Please try again."
+        );
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    loadResults();
+  }, [location.search]);
+
+  // ==============================
+  // IMAGE URL
+  // ==============================
+  const getPropertyImage = (property) => {
+    let photoPath = "";
+
+    if (property.photos?.[0]?.image) {
+      photoPath = property.photos[0].image;
+    } else if (property.photos?.[0]?.url) {
+      photoPath = property.photos[0].url;
+    } else if (typeof property.photos?.[0] === "string") {
+      photoPath = property.photos[0];
     }
+
+    const cleanPath =
+      typeof photoPath === "string"
+        ? photoPath.replace(/^\/api/, "")
+        : "";
+
+    if (!cleanPath) return "/placeholder.jpg";
+
+    if (cleanPath.startsWith("http")) {
+      return cleanPath;
+    }
+
+    return `${import.meta.env.VITE_API_URL}${cleanPath}`;
   };
 
-  loadResults();
-}, [location.search]);
-
   // ==============================
-  // AUTO SELECT FIRST PROPERTY
+  // SEARCH DETAILS
   // ==============================
-  useEffect(() => {
-    if (properties.length > 0) {
-      setSelectedProperty(properties[0]);
-    }
-  }, [properties]);
+  const searchParams = new URLSearchParams(location.search);
+  const selectedBedrooms = searchParams.get("bedrooms");
+  const checkIn = searchParams.get("checkIn");
+  const checkOut = searchParams.get("checkOut");
 
   return (
     <>
@@ -74,27 +116,67 @@ useEffect(() => {
       >
         <div className="absolute inset-0 bg-black/40" />
 
-        <h1 className="relative z-10 text-5xl md:text-6xl font-extrabold mt-24">
-          Search Results
-        </h1>
+        <div className="relative z-10 mt-24 px-4">
+          <h1 className="text-4xl md:text-6xl font-extrabold">
+            Search Results
+          </h1>
+
+          <p className="mt-3 text-sm md:text-base text-white/90">
+            Find your perfect stay
+          </p>
+        </div>
       </section>
 
       {/* ================= CONTENT ================= */}
       <div className="max-w-7xl mx-auto px-6 py-10">
+
+        {/* SEARCH SUMMARY */}
+        <div className="flex flex-wrap gap-4 mb-6 text-sm text-gray-600">
+          {checkIn && checkOut && (
+            <span>
+              Check-in: {checkIn} | Check-out: {checkOut}
+            </span>
+          )}
+
+          {selectedBedrooms && (
+            <span>
+              Bedrooms: {selectedBedrooms === "5" ? "5+" : selectedBedrooms}
+            </span>
+          )}
+        </div>
+
+        {/* LOADING */}
         {loading && (
-          <div className="text-center text-lg text-gray-500">
+          <div className="text-center py-16 text-lg text-gray-500">
             Loading available properties...
           </div>
         )}
 
-        {!loading && properties.length === 0 && (
-          <div className="text-center text-lg text-red-500">
-            No properties available for selected dates
+        {/* ERROR */}
+        {!loading && error && (
+          <div className="text-center py-16 text-red-500">
+            {error}
           </div>
         )}
 
-        {!loading && properties.length > 0 && (
+        {/* NO RESULTS */}
+        {!loading && !error && properties.length === 0 && (
+          <div className="text-center py-16">
+            <h2 className="text-2xl font-semibold text-gray-800">
+              No properties found
+            </h2>
+
+            <p className="text-gray-500 mt-3">
+              No properties are available for your selected dates and filters.
+              Please try different dates or bedroom options.
+            </p>
+          </div>
+        )}
+
+        {/* RESULTS */}
+        {!loading && !error && properties.length > 0 && (
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+
             {/* ================= MAP ================= */}
             <div className="lg:col-span-2 h-[40vh] md:h-[80vh] rounded-xl overflow-hidden border">
               <PropertyMap
@@ -105,27 +187,9 @@ useEffect(() => {
 
             {/* ================= PROPERTY LIST ================= */}
             <div className="h-[80vh] overflow-y-auto space-y-4 pr-2">
+
               {properties.map((p) => {
-                let photoPath = "";
-
-                if (p.photos?.[0]?.image) {
-                  photoPath = p.photos[0].image;
-                } else if (p.photos?.[0]?.url) {
-                  photoPath = p.photos[0].url;
-                } else if (typeof p.photos?.[0] === "string") {
-                  photoPath = p.photos[0];
-                }
-
-                const cleanPath =
-                  typeof photoPath === "string"
-                    ? photoPath.replace(/^\/api/, "")
-                    : "";
-
-                const imageUrl = cleanPath
-                  ? cleanPath.startsWith("http")
-                    ? cleanPath
-                    : `${import.meta.env.VITE_API_URL}${cleanPath}`
-                  : "/placeholder.jpg";
+                const imageUrl = getPropertyImage(p);
 
                 return (
                   <div
@@ -138,9 +202,10 @@ useEffect(() => {
                         : "hover:bg-gray-50"
                     }`}
                   >
+                    {/* PROPERTY IMAGE */}
                     <img
                       src={imageUrl}
-                      alt={p?.property?.title}
+                      alt={p?.property?.title || "Property"}
                       className="w-full h-44 object-cover rounded-lg"
                       loading="lazy"
                       onError={(e) => {
@@ -148,9 +213,10 @@ useEffect(() => {
                       }}
                     />
 
-                    <div className="flex justify-between items-center mt-3">
+                    {/* TITLE */}
+                    <div className="flex justify-between items-center mt-3 gap-2">
                       <h3 className="font-semibold text-lg">
-                        {p?.property?.title}
+                        {p?.property?.title || "Untitled Property"}
                       </h3>
 
                       <Link
@@ -161,14 +227,25 @@ useEffect(() => {
                       </Link>
                     </div>
 
+                    {/* ADDRESS */}
                     {p?.location?.address && (
-                      <p className="text-sm text-gray-500 mt-2">
+                      <p className="text-sm text-gray-500 mt-2 flex items-center gap-2">
+                        <MapPin size={15} />
                         {p.location.address}
                       </p>
                     )}
+
+                    {/* BEDROOMS */}
+                    <div className="flex items-center gap-2 mt-3 text-sm text-gray-600">
+                      <BedDouble size={17} />
+                      <span>
+                        {p?.property?.bedrooms || 0} Bedrooms
+                      </span>
+                    </div>
                   </div>
                 );
               })}
+
             </div>
           </div>
         )}

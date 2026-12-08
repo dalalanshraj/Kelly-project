@@ -148,7 +148,5 @@ router.put(
   getCommunityListings
 );
  
-
-
 export default router;
   

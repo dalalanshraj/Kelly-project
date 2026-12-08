@@ -542,10 +542,10 @@ export default function ListingCard({
                 label="Video"
               />
 
-              <QuickLink
+              {/* <QuickLink
                 to={`/admin/listings/${listing._id}?tab=Rates`}
                 label="Rates"
-              />
+              /> */}
                 <QuickLink
                 to={`/admin/listings/${listing._id}?tab=Calendar`}
                 label="Calendar"

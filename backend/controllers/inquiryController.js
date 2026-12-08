@@ -4,52 +4,83 @@ import Inquiry from "../models/Inquiry.js";
 
 import mongoose from "mongoose";
 
+
+ 
+
+
 export const createInquiry = async (req, res) => {
   try {
-    const { property, name, email, phone, message, Arrival , Departure , Adults , Kids } = req.body;
-
-    if (!property) {
-      return res.status(400).json({ error: "Property is required" });
-    }
-
-    if (!mongoose.Types.ObjectId.isValid(property)) {
-      return res.status(400).json({ error: "Invalid property ID" });
-    }
-
-    const inquiry = await Inquiry.create({
+    const {
+      inquiryType,
       property,
       name,
       email,
       phone,
+      subject,
       message,
       Arrival,
       Departure,
       Adults,
       Kids,
+      budget,
+    } = req.body;
+
+    const type = inquiryType || (property ? "booking" : "contact");
+
+    if (!["contact", "booking"].includes(type)) {
+      return res.status(400).json({
+        error: "Invalid inquiry type",
+      });
+    }
+
+    // Validate property for booking inquiries
+  if (type === "booking") {
+  if (!property || !mongoose.Types.ObjectId.isValid(property)) {
+    return res.status(400).json({
+      error: "Valid property ID is required for booking inquiry",
     });
+  }
+}
+    if (property && !mongoose.Types.ObjectId.isValid(property)) {
+      return res.status(400).json({
+        error: "Invalid property ID",
+      });
+    }
 
-  const populatedInquiry = await Inquiry.findById(inquiry._id)
-  .populate({
-  path: "property",
-  select: "property.title",
-})
-  .lean();
+    const inquiry = await Inquiry.create({
+  inquiryType: type,
+  property: property || undefined,
+  name,
+  email,
+  phone,
+  subject,
+  message,
+  Arrival: Arrival || undefined,
+  Departure: Departure || undefined,
+  Adults,
+  Kids,
+  budget:
+    budget !== undefined && budget !== null && budget !== ""
+      ? Number(budget)
+      : null,
+});
+    const populatedInquiry = await Inquiry.findById(inquiry._id)
+      .populate("property")
+      .lean();
 
-console.log("👉 RAW PROPERTY ID:", property);
-
-const listingCheck = await mongoose.model("Listing").findById(property);
-console.log("👉 LISTING FOUND:", listingCheck);
-
-console.log("👉 POPULATED RESULT:", populatedInquiry);
-
-    res.status(201).json({
+    return res.status(201).json({
+      success: true,
       message: "Inquiry submitted successfully",
       inquiry: populatedInquiry,
     });
 
   } catch (err) {
-    console.log("ERROR:", err);
-    res.status(500).json({ error: err.message });
+    console.error("CREATE INQUIRY ERROR:", err);
+
+    return res.status(500).json({
+      success: false,
+      error: err.message,
+    });
   }
 };
 

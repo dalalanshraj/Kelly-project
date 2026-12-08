@@ -1,38 +1,53 @@
+
 import mongoose from "mongoose";
 
 const inquirySchema = new mongoose.Schema({
+  inquiryType: {
+    type: String,
+    enum: ["contact", "booking"],
+    default: "booking",
+  },
+
   property: {
     type: mongoose.Schema.Types.ObjectId,
-    ref: "Listing", 
-    required: true
+    ref: "Listing",
+    required: false,
   },
 
   name: String,
   email: String,
   phone: String,
+  subject: String,
   message: String,
 
-  Arrival:{
-    type:Date,
-    required:true,
-  },
-   Departure:{
-    type:Date,
-    required:true,
+  Arrival: {
+    type: Date,
+    required: false,
   },
 
-  Adults:String,
-  Kids:String,
+  Departure: {
+    type: Date,
+    required: false,
+  },
 
-   isRead: {            
+  Adults: String,
+  Kids: String,
+
+   // Customer's total budget
+budget: {
+  type: Number,
+  default: null,
+},
+
+  isRead: {
     type: Boolean,
-    default: false
+    default: false,
   },
 
   createdAt: {
     type: Date,
-    default: Date.now
-  }
+    default: Date.now,
+  },
 });
 
 export default mongoose.model("Inquiry", inquirySchema);

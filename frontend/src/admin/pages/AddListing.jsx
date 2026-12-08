@@ -21,7 +21,7 @@ import AmenitiesTab from "../../tabs/AmenitiesTab";
 import ActivitiesTab from "../../tabs/ActivitiesTab";
 import PhotosTab from "../../tabs/PhotosTab";
 import VideoTab from "../../tabs/VideoTab";
-import RatesTab from "../../tabs/RatesTab";
+// import RatesTab from "../../tabs/RatesTab";
 import LocationTab from "../../tabs/LocationTab";
 import Inquiry from "../../tabs/Inquiry";
 import Reviews from "../../tabs/Reviews.jsx";
@@ -57,10 +57,10 @@ const tabs = [
     name: "Video",
     icon: <IoVideocamOutline />,
   },
-  {
-    name: "Rates",
-    icon: <AiTwotoneDollar />,
-  },
+  // {
+  //   name: "Rates",
+  //   icon: <AiTwotoneDollar />,
+  // },
   {
     name: "Location",
     icon: <TiLocationOutline />,
@@ -800,7 +800,7 @@ export default function AddListing() {
                 RATES
             ================================================== */}
 
-            {activeTab === "Rates" && (
+            {/* {activeTab === "Rates" && (
               <div className="w-full min-w-0">
 
                 <RatesTab
@@ -813,7 +813,7 @@ export default function AddListing() {
                 />
 
               </div>
-            )}
+            )} */}
 
 
             {/* ==================================================
