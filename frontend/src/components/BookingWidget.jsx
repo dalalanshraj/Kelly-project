@@ -184,7 +184,7 @@ export default function BookingWidget({ listing }) {
             </p>
 
             <input
-              type="number"
+              type="text"
               min="1"
               step="any"
               placeholder="Enter your budget"
