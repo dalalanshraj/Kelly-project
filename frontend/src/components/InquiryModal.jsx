@@ -55,55 +55,71 @@ export default function InquiryModal({
     };
 
     try {
-      // Save inquiry in MongoDB
-      const res = await api.post("/inquiries", payload);
+  console.log("SUBMITTING INQUIRY:", payload);
+  console.log("PROPERTY ID:", propertyId);
 
-      console.log("Inquiry submitted:", res.data);
+  const res = await api.post("/inquiries", payload);
 
-      // Send email notification through EmailJS
-      try {
-        await emailjs.send(
-          "YOUR_SERVICE_ID",
-          "YOUR_TEMPLATE_ID",
-          {
-            name: form.name,
-            email: form.email,
-            phone: form.phone,
-            message: form.message,
-            property_name: listing?.property?.title || "",
-            arrival: arrival
-              ? new Date(arrival).toLocaleDateString()
-              : "",
-            departure: departure
-              ? new Date(departure).toLocaleDateString()
-              : "",
-            adults: String(adults),
-            kids: String(kids),
-            budget: payload.budget ?? "Not provided",
-          },
-          "YOUR_PUBLIC_KEY"
-        );
+  console.log("API STATUS:", res.status);
+  console.log("API RESPONSE:", res.data);
 
-        console.log("Email sent successfully");
-      } catch (emailError) {
-        console.error("EmailJS error:", emailError);
-      }
+  // EmailJS
+  try {
+    const emailResponse = await emailjs.send(
+  "service_8edw3rk",
+  "template_xpkxew4",
+  {
+    to_email: [
+  listing?.property?.email,
+  listing?.property?.altEmail,
+]
+  .filter(Boolean)
+  .join(", "),
 
-      alert("Your booking inquiry has been submitted successfully!");
-      onClose();
+    name: form.name,
+    email: form.email,
+    phone: form.phone,
+    message: form.message,
 
-    } catch (error) {
-      console.error("STATUS:", error.response?.status);
-      console.error("BACKEND ERROR:", error.response?.data);
-      console.error("SENT PAYLOAD:", payload);
+    property: listing?.property?.title || "",
 
-      alert(
-        error.response?.data?.error ||
-        "Unable to submit inquiry. Please try again."
-      );
-    } finally {
-      setLoading(false);
-    }
+    Arrival: arrival
+      ? new Date(arrival).toLocaleDateString()
+      : "",
+
+    Departure: departure
+      ? new Date(departure).toLocaleDateString()
+      : "",
+
+    adults: String(adults),
+    kids: String(kids),
+    budget: payload.budget ?? "Not provided",
+  },
+  "Y9sp1xGP3UZlKY70B"
+);
+
+    console.log("EMAIL SUCCESS:", emailResponse);
+  } catch (emailError) {
+    console.error("EMAIL ERROR:", emailError);
+  }
+
+  alert("Inquiry submitted successfully!");
+  onClose();
+
+} catch (error) {
+  console.error("API STATUS:", error.response?.status);
+  console.error("API ERROR:", error.response?.data);
+  console.error("API MESSAGE:", error.message);
+  console.error("REQUEST PAYLOAD:", payload);
+
+  alert(
+    error.response?.data?.error ||
+    error.response?.data?.message ||
+    "Inquiry submission failed."
+  );
+} finally {
+  setLoading(false);
+}
   };
 
   return (

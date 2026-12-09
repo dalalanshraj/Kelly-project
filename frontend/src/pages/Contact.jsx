@@ -43,69 +43,73 @@ const loadEmails = async () => {
 };
 
 
-  const sendEmail = async (e) => {
-    e.preventDefault();
+  
 
-    if (!emails.length) {
-      alert("Recipient emails not loaded yet.");
-      return;
-    }
+const sendEmail = async (e) => {
+  e.preventDefault();
 
-    setLoading(true);
-    setSuccess("");
-
-    
-try {
-  const templateParams = {
-    name: formRef.current.name.value,
-    email: formRef.current.email.value,
-    phone: formRef.current.phone.value,
-    subject: formRef.current.subject.value,
-    message: formRef.current.message.value,
-  };
-
-  console.log("Recipients:", emails);
-
-  // 1. Save inquiry in MongoDB
-  const inquiryData = {
-  inquiryType: "contact",
-  name: templateParams.name,
-  email: templateParams.email,
-  phone: templateParams.phone,
-  subject: templateParams.subject,
-  message: templateParams.message,
-};
-
-await api.post("/inquiries", inquiryData);
-
-  console.log("Inquiry saved successfully!");
-
-  // 2. Send email to both recipients
-  for (const recipient of emails) {
-    await emailjs.send(
-      import.meta.env.VITE_EMAILJS_SERVICE_ID,
-      import.meta.env.VITE_EMAILJS_TEMPLATE_ID,
-      {
-        ...templateParams,
-        to_email: recipient,
-      },
-      import.meta.env.VITE_EMAILJS_PUBLIC_KEY
-    );
+  if (!emails.length) {
+    alert("Recipient emails not loaded yet.");
+    return;
   }
 
-  setSuccess("Message sent successfully!");
-  formRef.current.reset();
+  setLoading(true);
+  setSuccess("");
 
-} catch (error) {
-  console.error("EmailJS Status:", error.status);
-  console.error("EmailJS Error:", error.text);
-  console.error("Full Error:", error);
+  try {
+    // Get form values safely
+    const formData = new FormData(formRef.current);
 
-  setSuccess("Inquiry saved, but email could not be sent.");
-} finally {
-  setLoading(false);
-}
-  };
+    const templateParams = {
+      name: formData.get("name") || "",
+      email: formData.get("email") || "",
+      phone: formData.get("phone") || "",
+      message: formData.get("message") || "",
+    };
+
+    console.log("Recipients:", emails);
+
+    // 1. Save inquiry in MongoDB
+    const inquiryData = {
+      inquiryType: "contact",
+      name: templateParams.name,
+      email: templateParams.email,
+      phone: templateParams.phone,
+      message: templateParams.message,
+    };
+
+    await api.post("/inquiries", inquiryData);
+
+    console.log("Inquiry saved successfully!");
+
+    // 2. Send email to all property recipients
+    for (const recipient of emails) {
+      await emailjs.send(
+        import.meta.env.VITE_EMAILJS_SERVICE_ID,
+        import.meta.env.VITE_EMAILJS_TEMPLATE_ID,
+        {
+          ...templateParams,
+          to_email: recipient,
+        },
+        import.meta.env.VITE_EMAILJS_PUBLIC_KEY
+      );
+    }
+
+    setSuccess("Message sent successfully!");
+    formRef.current.reset();
+
+  } catch (error) {
+    console.error("Contact form error:", error);
+    console.error("EmailJS Status:", error.status);
+    console.error("EmailJS Error:", error.text);
+
+    setSuccess("Inquiry saved, but email could not be sent.");
+  } finally {
+    setLoading(false);
+  }
+};
+
+
 
   return (
     <>
@@ -223,6 +227,7 @@ await api.post("/inquiries", inquiryData);
         focus:ring-[#4ea5a5]
       "
                   />
+                   </div>
 
                   <input
                     type="text"
@@ -242,7 +247,7 @@ await api.post("/inquiries", inquiryData);
       "
                   />
 
-                  <input
+                  {/* <input
                     type="text"
                     name="subject"
                     placeholder="Subject"
@@ -259,8 +264,8 @@ await api.post("/inquiries", inquiryData);
         focus:ring-2
         focus:ring-[#4ea5a5]
       "
-                  />
-                </div>
+                  /> */}
+               
 
                 <textarea
                   name="message"
