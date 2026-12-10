@@ -276,30 +276,35 @@ export const createManualBooking = async (req, res) => {
       listing.calendar || []
     );
 
-    const conflict = existingCalendar.some((item) => {
-      if (!item?.date) return false;
+   
+  const conflict = existingCalendar.some((item) => {
+  if (!item?.date) return false;
 
-      const key = dateOnly(item.date);
+  const key = dateOnly(item.date);
 
-      // iCal ko abhi manual booking
-      // conflict mein include nahi kar rahe
-      if (item.source === "ical") {
-        return false;
-      }
+  // iCal conflict handling remains unchanged
+  if (item.source === "ical") {
+    return false;
+  }
 
-      // Available dates conflict nahi hain
-      if (item.status === "A") {
-        return false;
-      }
+  if (item.status === "A") {
+    return false;
+  }
 
-      // Checkout date par new booking
-      // start ho sakti hai
-      if (key === endKey && item.status === "COUT") {
-        return false;
-      }
+  // Allow turnover:
+  // Existing booking checkout + new booking check-in
+  if (key === startKey && item.status === "COUT") {
+    return false;
+  }
 
-      return key >= startKey && key < endKey;
-    });
+  // Allow existing checkout on the new booking's checkout date
+  if (key === endKey && item.status === "COUT") {
+    return false;
+  }
+
+  return key >= startKey && key < endKey;
+});
+
 
     if (conflict) {
       return res.status(409).json({
@@ -533,32 +538,41 @@ export const updateManualBooking = async (req, res) => {
       listing.calendar || []
     );
 
-    const conflict = existingCalendar.some((item) => {
-      if (!item?.date) return false;
+   
+const conflict = existingCalendar.some((item) => {
+  if (!item?.date) return false;
 
-      if (item.source === "ical") {
-        return false;
-      }
+  if (item.source === "ical") {
+    return false;
+  }
 
-      if (
-        item.bookingId &&
-        String(item.bookingId) === String(bookingId)
-      ) {
-        return false;
-      }
+  // Ignore this booking's own calendar entries
+  if (
+    item.bookingId &&
+    String(item.bookingId) === String(bookingId)
+  ) {
+    return false;
+  }
 
-      if (item.status === "A") {
-        return false;
-      }
+  if (item.status === "A") {
+    return false;
+  }
 
-      const key = dateOnly(item.date);
+  const key = dateOnly(item.date);
 
-      if (key === endKey && item.status === "COUT") {
-        return false;
-      }
+  // Allow turnover date
+  if (key === startKey && item.status === "COUT") {
+    return false;
+  }
 
-      return key >= startKey && key < endKey;
-    });
+  // Allow checkout date
+  if (key === endKey && item.status === "COUT") {
+    return false;
+  }
+
+  return key >= startKey && key < endKey;
+});
+
 
     if (conflict) {
       return res.status(409).json({

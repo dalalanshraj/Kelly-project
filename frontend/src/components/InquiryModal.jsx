@@ -30,97 +30,110 @@ export default function InquiryModal({
     }));
   };
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
 
-    if (loading) return;
+const handleSubmit = async (e) => {
+  e.preventDefault();
 
-    setLoading(true);
+  if (loading) return;
 
-    const payload = {
-      inquiryType: "booking",
-      property: propertyId,
-      name: form.name,
-      email: form.email,
-      phone: form.phone,
-      message: form.message,
-      Arrival: arrival,
-      Departure: departure,
-      Adults: String(adults),
-      Kids: String(kids),
-      budget:
-        budget !== undefined && budget !== null && budget !== ""
-          ? Number(budget)
-          : null,
-    };
+  setLoading(true);
 
-    try {
-  console.log("SUBMITTING INQUIRY:", payload);
-  console.log("PROPERTY ID:", propertyId);
-
-  const res = await api.post("/inquiries", payload);
-
-  console.log("API STATUS:", res.status);
-  console.log("API RESPONSE:", res.data);
-
-  // EmailJS
-  try {
-    const emailResponse = await emailjs.send(
-  "service_8edw3rk",
-  "template_xpkxew4",
-  {
-    to_email: [
-  listing?.property?.email,
-  listing?.property?.altEmail,
-]
-  .filter(Boolean)
-  .join(", "),
-
+  const payload = {
+    inquiryType: "booking",
+    property: propertyId,
     name: form.name,
     email: form.email,
     phone: form.phone,
     message: form.message,
-
-    property: listing?.property?.title || "",
-
-    Arrival: arrival
-      ? new Date(arrival).toLocaleDateString()
-      : "",
-
-    Departure: departure
-      ? new Date(departure).toLocaleDateString()
-      : "",
-
-    adults: String(adults),
-    kids: String(kids),
-    budget: payload.budget ?? "Not provided",
-  },
-  "Y9sp1xGP3UZlKY70B"
-);
-
-    console.log("EMAIL SUCCESS:", emailResponse);
-  } catch (emailError) {
-    console.error("EMAIL ERROR:", emailError);
-  }
-
-  alert("Inquiry submitted successfully!");
-  onClose();
-
-} catch (error) {
-  console.error("API STATUS:", error.response?.status);
-  console.error("API ERROR:", error.response?.data);
-  console.error("API MESSAGE:", error.message);
-  console.error("REQUEST PAYLOAD:", payload);
-
-  alert(
-    error.response?.data?.error ||
-    error.response?.data?.message ||
-    "Inquiry submission failed."
-  );
-} finally {
-  setLoading(false);
-}
+    Arrival: arrival,
+    Departure: departure,
+    Adults: String(adults),
+    Kids: String(kids),
+    budget:
+      budget !== undefined && budget !== null && budget !== ""
+        ? Number(budget)
+        : null,
   };
+
+  try {
+    console.log("SUBMITTING INQUIRY:", payload);
+
+    // 1. Save inquiry in MongoDB
+    const res = await api.post("/inquiries", payload);
+
+    console.log("API STATUS:", res.status);
+    console.log("API RESPONSE:", res.data);
+
+    // 2. Send email separately to both AOL addresses
+    const recipients = [
+      "condorentalpcb@aol.com",
+      "bestinpcb@aol.com",
+    ];
+
+    const emailResults = await Promise.allSettled(
+      recipients.map((recipient) =>
+        emailjs.send(
+          "service_8edw3rk",
+          "template_xpkxew4",
+          {
+            to_email: recipient,
+            name: form.name,
+            email: form.email,
+            phone: form.phone,
+            message: form.message,
+            property: listing?.property?.title || "",
+            Arrival: arrival
+              ? new Date(arrival).toLocaleDateString()
+              : "",
+            Departure: departure
+              ? new Date(departure).toLocaleDateString()
+              : "",
+            adults: String(adults),
+            kids: String(kids),
+            budget: payload.budget ?? "Not provided",
+          },
+          "Y9sp1xGP3UZlKY70B"
+        )
+      )
+    );
+
+    emailResults.forEach((result, index) => {
+      if (result.status === "fulfilled") {
+        console.log("EMAILJS SUCCESS:", recipients[index], result.value);
+      } else {
+        console.error("EMAILJS FAILED:", recipients[index], result.reason);
+      }
+    });
+
+    const failedEmails = emailResults
+      .filter((result) => result.status === "rejected")
+      .length;
+
+    if (failedEmails === 0) {
+      alert("Inquiry submitted and email requests sent to both recipients!");
+    } else {
+      alert(
+        `Inquiry saved. ${failedEmails} email request(s) failed. Please check console.`
+      );
+    }
+
+    onClose();
+
+  } catch (error) {
+    console.error("API STATUS:", error.response?.status);
+    console.error("API ERROR:", error.response?.data);
+    console.error("API MESSAGE:", error.message);
+
+    alert(
+      error.response?.data?.error ||
+      error.response?.data?.message ||
+      "Inquiry submission failed."
+    );
+  } finally {
+    setLoading(false);
+  }
+};
+
 
   return (
     <div

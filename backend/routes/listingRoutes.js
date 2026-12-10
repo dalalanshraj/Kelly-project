@@ -36,8 +36,7 @@ getAllCommunities,
 } from "../controllers/listingController.js";
 import multer from "multer";
 import path from "path";
-import sharp from "sharp";
-import { fileURLToPath } from "url";
+import fs from "fs";
 // import path from "path";
 import { isAuth, isAdmin } from "../middleware/authMiddleware.js";
 
@@ -45,37 +44,60 @@ const router = express.Router();
 // const __filename = fileURLToPath(import.meta.url);
 // const __dirname = path.dirname(__filename);
 
+const tempDir = path.join(process.cwd(), "temp");
+
+if (!fs.existsSync(tempDir)) {
+  fs.mkdirSync(tempDir, { recursive: true });
+}
+
+const allowedExtensions = [
+  ".jpg",
+  ".jpeg",
+  ".png",
+  ".webp",
+  ".avif",
+  ".heic",
+  ".heif",
+  ".gif",
+  ".svg",
+  ".tiff",
+  ".tif",
+  ".bmp",
+];
+
 const storage = multer.diskStorage({
-
-  destination: function (req, file, cb) {
-    cb(null, "temp/");
+  destination: (req, file, cb) => {
+    cb(null, tempDir);
   },
 
-  filename: function (req, file, cb) {
+  filename: (req, file, cb) => {
+    const ext = path.extname(file.originalname).toLowerCase();
 
-    cb(
-      null,
-      Date.now() +
-        "-" +
-        file.originalname
-    );
+    const filename = `${Date.now()}-${Math.round(
+      Math.random() * 1e9
+    )}${ext}`;
 
+    cb(null, filename);
   },
-
 });
 
+const fileFilter = (req, file, cb) => {
+  const ext = path.extname(file.originalname).toLowerCase();
+
+  if (!allowedExtensions.includes(ext)) {
+    return cb(new Error(`Unsupported image format: ${ext}`));
+  }
+
+  cb(null, true);
+};
+
 const upload = multer({
-
   storage,
-
+  fileFilter,
   limits: {
-
-    fileSize: 20 * 1024 * 1024, // 20MB each
-
-    files: 60, // ✅ MAX 60 FILES
-
+    fileSize: 20 * 1024 * 1024,
+    files: 60,
   },
-
 });
 
 
@@ -94,9 +116,7 @@ router.get("/public", async (req, res) => {
 router.post("/", createListing);
 
 router.get("/", isAuth, isAdmin, getAllListings);
-router.get("/:id", getListingById); 
-router.delete("/:id", deleteListing);
-router.get("/:id", getListingById); 
+router.get("/:id", getListingById);  
 router.delete("/:id", deleteListing);
  
 

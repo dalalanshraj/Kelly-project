@@ -64,15 +64,14 @@ function SortablePhoto({
         transition-all
         duration-200
 
-        ${
-          isDragging
-            ? `
+        ${isDragging
+          ? `
               border-blue-500
               shadow-2xl
               scale-[1.03]
               rotate-[1deg]
             `
-            : `
+          : `
               border-gray-200
               shadow-sm
               hover:shadow-lg
@@ -711,10 +710,11 @@ export default function PhotosTab({
           <input
             type="file"
             multiple
-            accept="image/*"
-            onChange={(e) =>
-              uploadPhotos(e.target.files)
-            }
+            accept=".jpg,.jpeg,.png,.webp,.avif,.heic,.heif,.gif,.svg,.tiff,.tif,.bmp"
+            onChange={(e) => {
+              uploadPhotos(e.target.files);
+              e.target.value = "";
+            }}
             className="hidden"
           />
         </label>

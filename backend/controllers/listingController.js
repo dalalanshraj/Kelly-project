@@ -5,6 +5,7 @@ import Inquiry from "../models/Inquiry.js";
 import sharp from "sharp";
 import fs from "fs";
 import path from "path";
+import heicConvert from "heic-convert";
 dotenv.config();
 
 export const publishListing = async (req, res) => {
@@ -481,95 +482,144 @@ export const updateActivities = async (req, res) => {
     res.status(500).json({ error: "Failed to update activities" });
   }
 };
-export const updatePhotos = async (
-  req,
-  res
-) => {
+
+export const updatePhotos = async (req, res) => {
+  const files = req.files || [];
+  const generatedFiles = [];
+  const tempFiles = files.map((file) => file.path);
 
   try {
-
-    const listing =
-      await Listing.findById(
-        req.params.id
-      );
+    const listing = await Listing.findById(req.params.id);
 
     if (!listing) {
-
       return res.status(404).json({
+        success: false,
         message: "Listing not found",
       });
-
     }
+
+    if (!files.length) {
+      return res.status(400).json({
+        success: false,
+        message: "Please select images",
+      });
+    }
+
+    const uploadDir = path.join(process.cwd(), "uploads");
+
+    await fs.promises.mkdir(uploadDir, {
+      recursive: true,
+    });
 
     const uploadedPhotos = [];
 
-    for (const file of req.files) {
+    const allowedExtensions = [
+      ".jpg", ".jpeg", ".png", ".webp",
+      ".avif", ".heic", ".heif", ".gif",
+      ".svg", ".tiff", ".tif", ".bmp",
+    ];
 
-      const filename =
-        Date.now() +
-        "-" +
-        Math.round(
-          Math.random() * 1e9
-        ) +
-        ".webp";
+    for (const file of files) {
+      const ext = path.extname(file.originalname).toLowerCase();
 
-      const outputPath =
-        `uploads/${filename}`;
+      if (!allowedExtensions.includes(ext)) {
+        throw new Error(`Unsupported format: ${ext}`);
+      }
 
-      // ✅ COMPRESS
-      await sharp(file.path)
+      let inputBuffer;
 
+      // HEIC / HEIF conversion
+      if (ext === ".heic" || ext === ".heif") {
+        inputBuffer = await heicConvert({
+          buffer: await fs.promises.readFile(file.path),
+          format: "JPEG",
+          quality: 0.9,
+        });
+      } else {
+        inputBuffer = await fs.promises.readFile(file.path);
+      }
+
+      // Basic SVG validation
+      if (ext === ".svg") {
+        const svg = inputBuffer.toString("utf8");
+
+        if (
+          !/<svg[\s>]/i.test(svg) ||
+          /<script[\s>]/i.test(svg) ||
+          /javascript:/i.test(svg) ||
+          /<foreignObject[\s>]/i.test(svg)
+        ) {
+          throw new Error("Invalid or unsafe SVG file");
+        }
+      }
+
+      const filename = `${crypto.randomUUID()}.webp`;
+      const outputPath = path.join(uploadDir, filename);
+
+      // Preserve GIF frames when creating animated WebP
+      const isGif = ext === ".gif";
+
+      await sharp(inputBuffer, {
+        animated: isGif,
+        limitInputPixels: 40000000,
+      })
         .resize({
           width: 1600,
           withoutEnlargement: true,
         })
-
         .webp({
-          quality: 70,
+          quality: 75,
+          effort: 4,
         })
-
         .toFile(outputPath);
 
-      // ✅ DELETE TEMP FILE
-      fs.unlinkSync(file.path);
+      generatedFiles.push(outputPath);
 
       uploadedPhotos.push({
-
         url: `/uploads/${filename}`,
-
-        order:
-          listing.photos.length +
-          uploadedPhotos.length,
-
+        order: listing.photos.length + uploadedPhotos.length,
       });
-
     }
 
-    listing.photos.push(
-      ...uploadedPhotos
-    );
+    listing.photos.push(...uploadedPhotos);
 
     await listing.save();
 
-    res.json({
-
+    return res.status(200).json({
       success: true,
-
+      message: "Images uploaded successfully",
       photos: listing.photos,
-
     });
 
   } catch (err) {
+    console.error("UPDATE PHOTOS ERROR:", err);
 
-    console.log(err);
+    // Remove generated files on failure
+    await Promise.all(
+      generatedFiles.map(async (file) => {
+        try {
+          await fs.promises.unlink(file);
+        } catch {}
+      })
+    );
 
-    res.status(500).json({
-      message: err.message,
+    return res.status(400).json({
+      success: false,
+      message: err.message || "Image upload failed",
     });
 
+  } finally {
+    // Remove temporary uploads
+    await Promise.all(
+      tempFiles.map(async (file) => {
+        try {
+          await fs.promises.unlink(file);
+        } catch {}
+      })
+    );
   }
-
 };
+
 
 export const deletePhoto = async (req, res) => {
   try {
@@ -591,12 +641,11 @@ export const deletePhoto = async (req, res) => {
     const filename = req.params.filename;
 
     // remove physical file
-    const filePath = path.join(
-      process.cwd(),
-      "gallery-uploads",
-      filename
-    );
-
+   const filePath = path.join(
+  process.cwd(),
+  "uploads",
+  filename
+);
     console.log("FILE PATH:", filePath);
 
     if (fs.existsSync(filePath)) {
