@@ -180,6 +180,7 @@ export const getCalendar = async (req, res) => {
     });
   }
 };
+
 export const createManualBooking = async (req, res) => {
   try {
     const { id } = req.params;
@@ -194,22 +195,43 @@ export const createManualBooking = async (req, res) => {
       comment = "",
     } = req.body;
 
-    // ---------------------------------------
-    // VALIDATION
-    // ---------------------------------------
-
-    if (!startDate || !endDate) {
+    // 1. Validate listing ID
+    if (!mongoose.Types.ObjectId.isValid(id)) {
       return res.status(400).json({
-        error: "Start Date and End Date required",
+        error: "Invalid listing ID",
       });
     }
 
-    const startKey = dateOnly(startDate);
-    const endKey = dateOnly(endDate);
+    // 2. Parse dates as YYYY-MM-DD
+    const parseDateKey = (value) => {
+      if (typeof value !== "string") return null;
+
+      const match = value.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+
+      if (!match) return null;
+
+      const [, year, month, day] = match;
+      const date = new Date(
+        Date.UTC(Number(year), Number(month) - 1, Number(day))
+      );
+
+      if (
+        date.getUTCFullYear() !== Number(year) ||
+        date.getUTCMonth() !== Number(month) - 1 ||
+        date.getUTCDate() !== Number(day)
+      ) {
+        return null;
+      }
+
+      return value;
+    };
+
+    const startKey = parseDateKey(startDate);
+    const endKey = parseDateKey(endDate);
 
     if (!startKey || !endKey) {
       return res.status(400).json({
-        error: "Invalid startDate or endDate",
+        error: "Dates must be in YYYY-MM-DD format",
       });
     }
 
@@ -219,10 +241,7 @@ export const createManualBooking = async (req, res) => {
       });
     }
 
-    // ---------------------------------------
-    // FIND LISTING
-    // ---------------------------------------
-
+    // 3. Find listing
     const listing = await Listing.findById(id);
 
     if (!listing) {
@@ -231,32 +250,19 @@ export const createManualBooking = async (req, res) => {
       });
     }
 
-    // ---------------------------------------
-    // CREATE LOCAL DATE
-    // ---------------------------------------
-
-    const createDate = (dateString) => {
-      const [year, month, day] = dateString.split("-").map(Number);
+    // 4. Create timezone-stable dates
+    const createDate = (dateKey) => {
+      const [year, month, day] = dateKey.split("-").map(Number);
 
       return new Date(
-        year,
-        month - 1,
-        day,
-        12,
-        0,
-        0,
-        0
+        Date.UTC(year, month - 1, day, 12, 0, 0, 0)
       );
     };
 
     const start = createDate(startKey);
     const end = createDate(endKey);
 
-    // ---------------------------------------
-    // CALCULATE NIGHTS
-    // ---------------------------------------
-
-    const MS_PER_DAY = 1000 * 60 * 60 * 24;
+    const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
     const nights = Math.round(
       (end.getTime() - start.getTime()) / MS_PER_DAY
@@ -268,193 +274,134 @@ export const createManualBooking = async (req, res) => {
       });
     }
 
-    // ---------------------------------------
-    // CHECK EXISTING CALENDAR
-    // ---------------------------------------
-
+    // 5. Check existing calendar conflicts
     const existingCalendar = normalizeCalendar(
       listing.calendar || []
     );
 
-   
-const conflictingEntries = existingCalendar.filter((item) => {
-  if (!item?.date) return false;
+    const conflictingEntries = existingCalendar.filter((item) => {
+      if (!item?.date) return false;
 
-  const key = dateOnly(item.date);
+      const key = dateOnly(item.date);
 
-  if (item.source === "ical") return false;
-  if (item.status === "A") return false;
+      if (!key) return false;
 
-  if (key === startKey && item.status === "COUT") {
-    return false;
-  }
+      // Keep existing iCal handling unchanged for now
+      if (item.source === "ical") return false;
 
-  if (key === endKey && item.status === "COUT") {
-    return false;
-  }
+      // Available dates do not create conflicts
+      if (item.status === "A") return false;
 
-  return key >= startKey && key < endKey;
-});
+      // Allow turnover: previous checkout = new check-in
+      if (key === startKey && item.status === "COUT") {
+        return false;
+      }
 
-console.log("BOOKING CONFLICT DEBUG:", {
-  listingId: id,
-  startKey,
-  endKey,
-  conflictingEntries: conflictingEntries.map((item) => ({
-    date: dateOnly(item.date),
-    status: item.status,
-    source: item.source,
-    bookingId: item.bookingId,
-  })),
-});
+      // Checkout date is not an occupied night
+      if (key === endKey) {
+        return false;
+      }
 
-if (conflictingEntries.length > 0) {
-  return res.status(409).json({
-    error: "Selected dates are already booked or blocked",
-    conflicts: conflictingEntries.map((item) => ({
-      date: dateOnly(item.date),
-      status: item.status,
-      source: item.source,
-    })),
-  });
-}
+      // Booking nights and blocked dates conflict
+      return key >= startKey && key < endKey;
+    });
 
-    if (conflict) {
+    console.log("BOOKING CONFLICT DEBUG:", {
+      listingId: id,
+      startKey,
+      endKey,
+      conflictingEntries: conflictingEntries.map((item) => ({
+        date: dateOnly(item.date),
+        status: item.status,
+        source: item.source,
+      })),
+    });
+
+    if (conflictingEntries.length > 0) {
       return res.status(409).json({
         error: "Selected dates are already booked or blocked",
+        conflicts: conflictingEntries.map((item) => ({
+          date: dateOnly(item.date),
+          status: item.status,
+          source: item.source,
+        })),
       });
     }
 
-    // ---------------------------------------
-    // CREATE MANUAL BOOKING
-    // ---------------------------------------
-
+    // 6. Create manual booking
     listing.manualBookings = listing.manualBookings || [];
 
     listing.manualBookings.push({
       customerName,
       customerEmail,
       customerPhone,
-
       checkIn: start,
       checkOut: end,
-
       guests: Number(guests) || 0,
-
       nights,
-
       comment,
-
       status: "confirmed",
-
       bookedAt: new Date(),
     });
 
-    // ---------------------------------------
-    // GET NEW BOOKING ID
-    // ---------------------------------------
-
     const manualBooking =
-      listing.manualBookings[
-        listing.manualBookings.length - 1
-      ];
+      listing.manualBookings[listing.manualBookings.length - 1];
 
     const bookingId = manualBooking._id;
 
-    // ---------------------------------------
-    // CREATE CALENDAR ENTRIES
-    // ---------------------------------------
-
+    // 7. Create calendar entries for occupied nights
     const calendarEntries = [];
 
-    let current = new Date(start);
-
-    while (current < end) {
-      const currentDate = new Date(current);
-
-      const currentKey = dateOnly(currentDate);
-
-      let status = "R";
-
-      if (currentKey === startKey) {
-        status = "CIN";
-      }
+    for (let i = 0; i < nights; i++) {
+      const currentDate = new Date(
+        start.getTime() + i * MS_PER_DAY
+      );
 
       calendarEntries.push({
         bookingId,
-
         date: currentDate,
-
-        status,
-
+        status: i === 0 ? "CIN" : "R",
         source: "admin",
       });
-
-      current.setDate(current.getDate() + 1);
     }
 
-    // ---------------------------------------
-    // CHECKOUT DATE
-    // ---------------------------------------
-
+    // 8. Add checkout date
     calendarEntries.push({
       bookingId,
-
-      date: new Date(end),
-
+      date: end,
       status: "COUT",
-
       source: "admin",
     });
 
-    // ---------------------------------------
-    // ADD TO CALENDAR
-    // ---------------------------------------
-
+    // 9. Merge calendar entries
     listing.calendar = normalizeCalendar([
       ...(listing.calendar || []),
       ...calendarEntries,
     ]);
 
-    // ---------------------------------------
-    // SORT
-    // ---------------------------------------
-
     listing.calendar.sort(
-      (a, b) =>
-        new Date(a.date).getTime() -
-        new Date(b.date).getTime()
+      (a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()
     );
 
-    // ---------------------------------------
-    // SAVE
-    // ---------------------------------------
-
+    // 10. Save
     await listing.save();
 
     console.log("=================================");
     console.log("MANUAL BOOKING CREATED");
     console.log("LISTING:", listing._id);
     console.log("BOOKING:", bookingId);
-    console.log("CUSTOMER:", customerName);
     console.log("START:", startKey);
     console.log("END:", endKey);
     console.log("NIGHTS:", nights);
     console.log("=================================");
 
-    // ---------------------------------------
-    // RESPONSE
-    // ---------------------------------------
-
     return res.status(201).json({
       success: true,
-
       message: "Manual booking created successfully",
-
       booking: manualBooking,
-
       calendar: listing.calendar,
     });
+
   } catch (err) {
     console.error("CREATE MANUAL BOOKING ERROR:", err);
 
@@ -463,6 +410,7 @@ if (conflictingEntries.length > 0) {
     });
   }
 };
+
 export const updateManualBooking = async (req, res) => {
   try {
     const { id, bookingId } = req.params;
