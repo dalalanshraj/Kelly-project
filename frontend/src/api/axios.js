@@ -19,13 +19,16 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (res) => res,
   (err) => {
-  if (window.location.pathname.startsWith("/admin")) {
-    localStorage.removeItem("token");
-    localStorage.removeItem("user");
-    window.location.href = "/admin/login";
-  }
+    if (err.response?.status === 401) {
+      localStorage.removeItem("token");
+      localStorage.removeItem("user");
+
+      if (window.location.pathname.startsWith("/admin")) {
+        window.location.href = "/admin/login";
+      }
+    }
+
     return Promise.reject(err);
   }
 );
-
 export default api;

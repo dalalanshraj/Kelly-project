@@ -277,27 +277,18 @@ export const createManualBooking = async (req, res) => {
     );
 
    
-  const conflict = existingCalendar.some((item) => {
+const conflictingEntries = existingCalendar.filter((item) => {
   if (!item?.date) return false;
 
   const key = dateOnly(item.date);
 
-  // iCal conflict handling remains unchanged
-  if (item.source === "ical") {
-    return false;
-  }
+  if (item.source === "ical") return false;
+  if (item.status === "A") return false;
 
-  if (item.status === "A") {
-    return false;
-  }
-
-  // Allow turnover:
-  // Existing booking checkout + new booking check-in
   if (key === startKey && item.status === "COUT") {
     return false;
   }
 
-  // Allow existing checkout on the new booking's checkout date
   if (key === endKey && item.status === "COUT") {
     return false;
   }
@@ -305,6 +296,28 @@ export const createManualBooking = async (req, res) => {
   return key >= startKey && key < endKey;
 });
 
+console.log("BOOKING CONFLICT DEBUG:", {
+  listingId: id,
+  startKey,
+  endKey,
+  conflictingEntries: conflictingEntries.map((item) => ({
+    date: dateOnly(item.date),
+    status: item.status,
+    source: item.source,
+    bookingId: item.bookingId,
+  })),
+});
+
+if (conflictingEntries.length > 0) {
+  return res.status(409).json({
+    error: "Selected dates are already booked or blocked",
+    conflicts: conflictingEntries.map((item) => ({
+      date: dateOnly(item.date),
+      status: item.status,
+      source: item.source,
+    })),
+  });
+}
 
     if (conflict) {
       return res.status(409).json({
